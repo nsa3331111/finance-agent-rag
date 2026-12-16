@@ -1,0 +1,12 @@
+{
+  "pct_threshold": 0.10,
+  "abs_threshold": 50000,
+  "revenue_abs_threshold": 100000,
+  "escalation_threshold": 500000,
+  "sources": {
+    "pct_threshold": "materiality#2",
+    "abs_threshold": "materiality#2",
+    "revenue_abs_threshold": "materiality#3",
+    "escalation_threshold": "materiality#4"
+  }
+}

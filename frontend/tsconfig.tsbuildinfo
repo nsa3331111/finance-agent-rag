@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/components/AnswerText.tsx","./src/components/AskView.tsx","./src/components/PoliciesView.tsx","./src/components/ReviewView.tsx","./src/components/Verdict.tsx","./vite.config.ts"],"version":"5.9.3"}

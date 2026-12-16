@@ -1,0 +1,4 @@
+fastapi>=0.115
+uvicorn>=0.30
+mangum>=0.19
+boto3>=1.35

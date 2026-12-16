@@ -1,0 +1,12 @@
+{"id": "q01", "question": "Why is rent up this month?", "sources": ["ledger:6100", "driver:6100"], "figures": ["AED 80,000", "43.2%"]}
+{"id": "q02", "question": "How is marketing tracking against budget?", "sources": ["ledger:6300", "materiality#6"], "figures": ["AED 150,000", "93.8%"]}
+{"id": "q03", "question": "Which variances must be explained this month?", "sources": ["ledger:4000", "ledger:6300", "ledger:7100"], "figures": ["AED 510,000", "AED 170,000"]}
+{"id": "q04", "question": "What is the materiality threshold for explaining a variance?", "sources": ["materiality#2"], "figures": ["10%", "AED 50,000"]}
+{"id": "q05", "question": "When must a variance go to the CFO?", "sources": ["materiality#4"], "figures": ["AED 500,000"]}
+{"id": "q06", "question": "When is the trial balance frozen?", "sources": ["close_calendar#4"], "figures": []}
+{"id": "q07", "question": "How should utilities be accrued if the bill is late?", "sources": ["accruals#2"], "figures": []}
+{"id": "q08", "question": "Which rate is used to revalue foreign currency balances?", "sources": ["fx_revaluation#2"], "figures": []}
+{"id": "q09", "question": "When are intercompany balances reconciled and what difference is escalated?", "sources": ["intercompany#2"], "figures": ["AED 10,000"]}
+{"id": "q10", "question": "Why did FX revaluation move against the prior month?", "sources": ["ledger:7100", "driver:7100"], "figures": ["AED 70,000"]}
+{"id": "q11", "question": "Is the change in professional fees against budget material?", "sources": ["ledger:6400"], "figures": ["AED 36,000"]}
+{"id": "q12", "question": "How is product revenue recognised?", "sources": ["revenue_recognition#1"], "figures": []}

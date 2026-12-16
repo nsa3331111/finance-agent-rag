@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: finance-agent-rag - month-end close agent (synthetic data) on AWS Lambda with a Function URL.
+
+Parameters:
+  AgentMode:
+    Type: String
+    Default: mock
+    AllowedValues: [mock, bedrock]
+    Description: mock needs no model access; bedrock calls Claude on Amazon Bedrock.
+  BedrockModelId:
+    Type: String
+    Default: ""
+    Description: Claude model ID or inference-profile ID enabled in your account (copy it from the Bedrock console). Required for bedrock mode.
+  Retriever:
+    Type: String
+    Default: bm25
+    AllowedValues: [bm25, hybrid]
+  UrlAuth:
+    Type: String
+    Default: NONE
+    AllowedValues: [NONE, AWS_IAM]
+    Description: Use AWS_IAM in bedrock mode unless you accept that anyone with the URL can spend model tokens.
+
+Resources:
+  AgentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: app.lambda_handler.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 1024
+      Timeout: 60
+      ReservedConcurrentExecutions: 2  # caps cost and blast radius for a public demo
+      Environment:
+        Variables:
+          AGENT_MODE: !Ref AgentMode
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          RETRIEVER: !Ref Retriever
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel]
+              Resource: "*"
+      FunctionUrlConfig:
+        AuthType: !Ref UrlAuth
+
+Outputs:
+  FunctionUrl:
+    Description: Open this URL for the UI and API
+    Value: !GetAtt AgentFunctionUrl.FunctionUrl

@@ -1,0 +1,15 @@
+account,name,category,actual_2026_11,actual_2026_10,budget_2026_11
+4000,Product revenue,revenue,4820000,4310000,4600000
+4100,Service revenue,revenue,610000,640000,650000
+5000,Cost of goods sold,expense,2950000,2610000,2800000
+6000,Salaries and wages,expense,1180000,1175000,1200000
+6100,Rent and lease,expense,265000,185000,190000
+6200,Utilities,expense,48000,44000,45000
+6300,Marketing,expense,310000,140000,160000
+6400,Professional fees,expense,96000,92000,60000
+6500,Travel,expense,38000,52000,45000
+7000,Finance costs,expense,74000,71000,75000
+7100,FX revaluation (gain)/loss,expense,58000,-12000,0
+1100,Trade receivables,asset,6420000,5880000,6000000
+2100,Intercompany payable - Meridian Logistics LLC,liability,1240000,1180000,1200000
+2200,Accrued expenses,liability,410000,395000,400000
