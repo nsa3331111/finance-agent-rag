@@ -31,7 +31,7 @@ export default function App() {
         <div className="header__meta">
           {health && (
             <>
-              <span className="pill">{health.mode === "bedrock" ? "Claude on Amazon Bedrock" : "Mock mode (offline)"}</span>
+              <span className="pill">{health.mode === "bedrock" ? "Claude on Amazon Bedrock" : health.mode === "azure" ? "Azure OpenAI" : "Mock mode (offline)"}</span>
               <span className="pill">{health.retriever === "hybrid" ? "BM25 + Titan embeddings" : "BM25 retrieval"}</span>
             </>
           )}

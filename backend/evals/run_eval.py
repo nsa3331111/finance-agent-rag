@@ -2,6 +2,7 @@
 
 Run:  python -m evals.run_eval            (mock mode, no AWS)
       AGENT_MODE=bedrock BEDROCK_MODEL_ID=... python -m evals.run_eval
+      AGENT_MODE=azure AZURE_OPENAI_ENDPOINT=... AZURE_OPENAI_DEPLOYMENT=... python -m evals.run_eval
 Metrics per question:
 - source recall: share of the expected sources that the answer cites
 - figure accuracy: share of the expected figures that appear in the answer

@@ -2,7 +2,8 @@
 
 Two retrievers:
 - BM25 (pure Python, always available, deterministic; used in tests and mock mode)
-- Hybrid: BM25 fused with Amazon Titan text embeddings via Bedrock (RETRIEVER=hybrid)
+- Hybrid: BM25 fused with vector search (RETRIEVER=hybrid): Amazon Titan text embeddings via Bedrock,
+  or an Azure OpenAI embedding deployment when AGENT_MODE=azure
 """
 
 from __future__ import annotations
@@ -107,7 +108,28 @@ class TitanEmbedder:
         return scored[:k]
 
 
+class AzureEmbedder(TitanEmbedder):
+    """An Azure OpenAI embedding deployment (e.g. text-embedding-3-small). Same search, different vectors."""
+
+    def __init__(self) -> None:
+        from .agent import _azure_client  # one place builds the Azure client (key or Entra ID)
+
+        self.client = _azure_client()
+        self.model_id = settings.azure_embedding_deployment()
+        self._chunk_vecs = None
+
+    def embed(self, text: str) -> list[float]:
+        resp = self.client.embeddings.create(model=self.model_id, input=text, dimensions=512)
+        vec = resp.data[0].embedding
+        norm = math.sqrt(sum(x * x for x in vec)) or 1.0  # normalise so the dot product is cosine similarity
+        return [x / norm for x in vec]
+
+
 _embedder: TitanEmbedder | None = None
+
+
+def _make_embedder() -> TitanEmbedder:
+    return AzureEmbedder() if settings.mode() == "azure" else TitanEmbedder()
 
 
 def search(query: str, k: int = 4) -> list[Hit]:
@@ -115,7 +137,7 @@ def search(query: str, k: int = 4) -> list[Hit]:
         return _bm25().search(query, k)
     global _embedder
     if _embedder is None:
-        _embedder = TitanEmbedder()
+        _embedder = _make_embedder()
     # Reciprocal rank fusion of keyword and vector results.
     fused: dict[str, float] = {}
     by_id: dict[str, Chunk] = {}

@@ -1,9 +1,13 @@
 """The finance agent: answers close questions and drafts variance commentary.
 
 The model proposes; code decides. Figures come only from tools, and every answer passes the verifier
-before it is released. Two modes:
-- mock: deterministic and offline, so the demo, tests and evals run with no AWS account.
+before it is released. Three modes:
+- mock: deterministic and offline, so the demo, tests and evals run with no cloud account.
 - bedrock: Claude on Amazon Bedrock through the Converse API with tool use.
+- azure: a GPT model on Azure OpenAI through Chat Completions with function calling.
+
+Every mode calls the same tools and every answer goes through the same verifier, so switching
+provider changes who writes the sentences, never where the figures come from.
 """
 
 from __future__ import annotations
@@ -238,13 +242,16 @@ def _bedrock(question: str, ev: Evidence, trace: list[dict]) -> str:
     return "Stopped: the agent reached its tool-call limit without a final answer."
 
 
-def _bedrock_commentary(v: Variance) -> str:
-    facts = describe(v)
-    prompt = (
+def _commentary_prompt(v: Variance) -> str:
+    return (
         "Write close-pack commentary for this variance in at most two sentences. Use only these facts, copy figures exactly, "
         "and end each sentence with citations from cite_as in square brackets. If driver says no explanation is on file, "
-        "say it is awaiting an explanation from the account owner.\n\n" + json.dumps(facts)
+        "say it is awaiting an explanation from the account owner.\n\n" + json.dumps(describe(v))
     )
+
+
+def _bedrock_commentary(v: Variance) -> str:
+    prompt = _commentary_prompt(v)
     resp = _bedrock_client().converse(
         modelId=settings.bedrock_model_id(),
         system=[{"text": SYSTEM_PROMPT}],
@@ -254,7 +261,107 @@ def _bedrock_commentary(v: Variance) -> str:
     return "".join(b.get("text", "") for b in resp["output"]["message"]["content"]).strip()
 
 
+# --------------------------------------------------------------- azure mode
+
+# The same four tools, in the Chat Completions function-calling format.
+AZURE_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": spec["toolSpec"]["name"],
+            "description": spec["toolSpec"]["description"],
+            "parameters": spec["toolSpec"]["inputSchema"]["json"],
+        },
+    }
+    for spec in TOOL_SPECS
+]
+
+
+def _azure_client():
+    """Azure OpenAI client. Uses AZURE_OPENAI_API_KEY if set, otherwise Microsoft Entra ID (managed identity, az login)."""
+    from openai import AzureOpenAI  # imported lazily so mock and bedrock modes need no OpenAI SDK
+
+    common = {"azure_endpoint": settings.azure_endpoint(), "api_version": settings.azure_api_version()}
+    key = settings.azure_api_key()
+    if key:
+        return AzureOpenAI(api_key=key, **common)
+    from azure.identity import DefaultAzureCredential, get_bearer_token_provider
+
+    token = get_bearer_token_provider(DefaultAzureCredential(), "https://cognitiveservices.azure.com/.default")
+    return AzureOpenAI(azure_ad_token_provider=token, **common)
+
+
+def _usage(resp) -> dict | None:
+    usage = getattr(resp, "usage", None)
+    if usage is None:
+        return None
+    return usage.model_dump() if hasattr(usage, "model_dump") else dict(vars(usage))
+
+
+def _azure_params(max_tokens: int) -> dict:
+    """max_completion_tokens works for both chat and reasoning models; temperature is omitted when set to none."""
+    params: dict = {"model": settings.azure_deployment(), "max_completion_tokens": max_tokens}
+    temperature = settings.azure_temperature()
+    if temperature is not None:
+        params["temperature"] = temperature
+    return params
+
+
+def _azure(question: str, ev: Evidence, trace: list[dict]) -> str:
+    client = _azure_client()
+    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]
+    for _ in range(settings.max_agent_turns()):
+        resp = client.chat.completions.create(messages=messages, tools=AZURE_TOOLS, **_azure_params(800))
+        choice = resp.choices[0]
+        msg = choice.message
+        trace.append({"stop_reason": choice.finish_reason, "usage": _usage(resp)})
+        if not msg.tool_calls:
+            return (msg.content or "").strip()
+        messages.append(
+            {
+                "role": "assistant",
+                "content": msg.content,
+                "tool_calls": [
+                    {"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                    for tc in msg.tool_calls
+                ],
+            }
+        )
+        for tc in msg.tool_calls:
+            try:
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            output = _run_tool(ev, tc.function.name, args if isinstance(args, dict) else {})
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": json.dumps({"result": output})})
+    return "Stopped: the agent reached its tool-call limit without a final answer."
+
+
+def _azure_commentary(v: Variance) -> str:
+    resp = _azure_client().chat.completions.create(
+        messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": _commentary_prompt(v)}],
+        **_azure_params(300),
+    )
+    return (resp.choices[0].message.content or "").strip()
+
+
 # ------------------------------------------------------------------ public
+
+
+def _answer(question: str, ev: Evidence, trace: list[dict], mode: str) -> str:
+    if mode == "bedrock":
+        return _bedrock(question, ev, trace)
+    if mode == "azure":
+        return _azure(question, ev, trace)
+    return _mock(question, ev)
+
+
+def _commentary_for(v: Variance, mode: str) -> str:
+    if mode == "bedrock":
+        return _bedrock_commentary(v)
+    if mode == "azure":
+        return _azure_commentary(v)
+    return commentary(v)
 
 
 def tamper(answer: str) -> str:
@@ -271,7 +378,7 @@ def ask(question: str, tamper_answer: bool = False) -> AgentResult:
     ev = Evidence()
     trace: list[dict] = []
     mode = settings.mode()
-    answer = _bedrock(question, ev, trace) if mode == "bedrock" else _mock(question, ev)
+    answer = _answer(question, ev, trace, mode)
     if tamper_answer:
         answer = tamper(answer)
     verdict = verify(answer, ev).to_dict()
@@ -299,7 +406,7 @@ def variance_review() -> dict:
                 chunk = chunk_by_id(cid)
                 if chunk:
                     ev.chunks[cid] = chunk
-            text = _bedrock_commentary(v) if mode == "bedrock" else commentary(v)
+            text = _commentary_for(v, mode)
             row["commentary"] = text
             row["verification"] = verify(text, ev).to_dict()
         rows.append(row)
