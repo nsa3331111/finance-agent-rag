@@ -1,0 +1,21 @@
+# One container for Azure Container Apps (or any container host): the API, the built UI, and the agent.
+# Build: docker build -t finance-agent-rag .   Run: docker run -p 8000:8000 finance-agent-rag
+
+FROM node:22-slim AS ui
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim
+WORKDIR /app
+COPY backend/requirements.txt backend/requirements-azure.txt ./
+RUN pip install --no-cache-dir -r requirements-azure.txt
+COPY backend/ ./
+COPY --from=ui /ui/dist ./static
+RUN useradd --create-home appuser
+USER appuser
+ENV AGENT_MODE=mock RETRIEVER=bm25
+EXPOSE 8000
+CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]

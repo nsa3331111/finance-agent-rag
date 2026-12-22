@@ -1,4 +1,4 @@
-.PHONY: install test eval ui dev package deploy
+.PHONY: install test eval ui dev package deploy mcp mcp-http
 
 install:
 	pip install -r backend/requirements-dev.txt
@@ -21,3 +21,9 @@ package: ui  ## copy the built UI into the Lambda package
 
 deploy: package
 	sam build --use-container && sam deploy --guided
+
+mcp:  ## MCP server over stdio (for Claude Desktop, Claude Code, VS Code)
+	cd backend && python -m app.mcp_server
+
+mcp-http:  ## MCP server over Streamable HTTP on http://127.0.0.1:8001/mcp
+	cd backend && python -m app.mcp_server --http
