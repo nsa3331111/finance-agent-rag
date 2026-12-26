@@ -14,7 +14,7 @@ COPY backend/requirements.txt backend/requirements-azure.txt ./
 RUN pip install --no-cache-dir -r requirements-azure.txt
 COPY backend/ ./
 COPY --from=ui /ui/dist ./static
-RUN useradd --create-home appuser
+RUN useradd --create-home appuser && mkdir -p /data && chown appuser /data
 USER appuser
 ENV AGENT_MODE=mock RETRIEVER=bm25
 EXPOSE 8000

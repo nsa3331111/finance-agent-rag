@@ -1,4 +1,4 @@
-.PHONY: install test eval ui dev package deploy mcp mcp-http
+.PHONY: install test eval eval-local audit-verify offline ui dev package deploy mcp mcp-http
 
 install:
 	pip install -r backend/requirements-dev.txt
@@ -9,6 +9,15 @@ test:
 
 eval:
 	cd backend && python -m evals.run_eval
+
+eval-local:  ## gold set on a local Ollama model: make eval-local MODEL=qwen2.5:7b
+	cd backend && AGENT_MODE=local LOCAL_LLM_MODEL=$(or $(MODEL),qwen2.5:7b) python -m evals.run_eval
+
+audit-verify:  ## check an audit log: make audit-verify LOG=backend/audit.jsonl
+	cd backend && python -m app.audit verify $(abspath $(LOG))
+
+offline:  ## agent + Ollama in Docker, model server with no internet (pull the model first, see docs/offline.md)
+	docker compose -f docker-compose.offline.yml up --build
 
 ui:
 	cd frontend && npm run build

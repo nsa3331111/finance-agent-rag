@@ -5,6 +5,8 @@ before it is released. Three modes:
 - mock: deterministic and offline, so the demo, tests and evals run with no cloud account.
 - bedrock: Claude on Amazon Bedrock through the Converse API with tool use.
 - azure: a GPT model on Azure OpenAI through Chat Completions with function calling.
+- local: an open-weights model (Qwen, Llama, Mistral) on a server you run, such as Ollama or vLLM,
+  through the same OpenAI-compatible function calling. Nothing leaves your network.
 
 Every mode calls the same tools and every answer goes through the same verifier, so switching
 provider changes who writes the sentences, never where the figures come from.
@@ -307,11 +309,11 @@ def _azure_params(max_tokens: int) -> dict:
     return params
 
 
-def _azure(question: str, ev: Evidence, trace: list[dict]) -> str:
-    client = _azure_client()
+def _chat_tool_loop(client, params: dict, question: str, ev: Evidence, trace: list[dict]) -> str:
+    """The Chat Completions function-calling loop, shared by Azure OpenAI and local OpenAI-compatible servers."""
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]
     for _ in range(settings.max_agent_turns()):
-        resp = client.chat.completions.create(messages=messages, tools=AZURE_TOOLS, **_azure_params(800))
+        resp = client.chat.completions.create(messages=messages, tools=AZURE_TOOLS, **params)
         choice = resp.choices[0]
         msg = choice.message
         trace.append({"stop_reason": choice.finish_reason, "usage": _usage(resp)})
@@ -337,10 +339,60 @@ def _azure(question: str, ev: Evidence, trace: list[dict]) -> str:
     return "Stopped: the agent reached its tool-call limit without a final answer."
 
 
+def _azure(question: str, ev: Evidence, trace: list[dict]) -> str:
+    return _chat_tool_loop(_azure_client(), _azure_params(800), question, ev, trace)
+
+
 def _azure_commentary(v: Variance) -> str:
     resp = _azure_client().chat.completions.create(
         messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": _commentary_prompt(v)}],
         **_azure_params(300),
+    )
+    return (resp.choices[0].message.content or "").strip()
+
+
+# --------------------------------------------------------------- local mode
+
+PRIVATE_HOST = re.compile(
+    r"^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+)$"
+)
+
+
+def check_local_endpoint(url: str) -> None:
+    """Sovereign mode guard: data must not leave your network, so the model server has to be on localhost,
+    a private IP, or a bare service name such as 'ollama' inside a compose network. Set ALLOW_REMOTE_LLM=1 to override."""
+    from urllib.parse import urlparse
+
+    host = (urlparse(url).hostname or "").lower()
+    if settings.allow_remote_llm():
+        return
+    if not host or not PRIVATE_HOST.match(host):
+        raise RuntimeError(
+            f"local mode refuses the model endpoint {url!r}: {host or 'no host'} is not localhost, a private address or a "
+            "compose service name. Set ALLOW_REMOTE_LLM=1 if you mean to send prompts off this network."
+        )
+
+
+def _local_client():
+    from openai import OpenAI
+
+    url = settings.local_base_url()
+    check_local_endpoint(url)
+    return OpenAI(base_url=url, api_key=settings.local_api_key(), timeout=settings.local_timeout())
+
+
+def _local_params(max_tokens: int) -> dict:
+    return {"model": settings.local_model(), "max_tokens": max_tokens, "temperature": 0}
+
+
+def _local(question: str, ev: Evidence, trace: list[dict]) -> str:
+    return _chat_tool_loop(_local_client(), _local_params(800), question, ev, trace)
+
+
+def _local_commentary(v: Variance) -> str:
+    resp = _local_client().chat.completions.create(
+        messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": _commentary_prompt(v)}],
+        **_local_params(300),
     )
     return (resp.choices[0].message.content or "").strip()
 
@@ -353,6 +405,8 @@ def _answer(question: str, ev: Evidence, trace: list[dict], mode: str) -> str:
         return _bedrock(question, ev, trace)
     if mode == "azure":
         return _azure(question, ev, trace)
+    if mode == "local":
+        return _local(question, ev, trace)
     return _mock(question, ev)
 
 
@@ -361,6 +415,8 @@ def _commentary_for(v: Variance, mode: str) -> str:
         return _bedrock_commentary(v)
     if mode == "azure":
         return _azure_commentary(v)
+    if mode == "local":
+        return _local_commentary(v)
     return commentary(v)
 
 
@@ -382,7 +438,7 @@ def ask(question: str, tamper_answer: bool = False) -> AgentResult:
     if tamper_answer:
         answer = tamper(answer)
     verdict = verify(answer, ev).to_dict()
-    return AgentResult(
+    result = AgentResult(
         question=question,
         answer=answer,
         mode=mode,
@@ -391,6 +447,12 @@ def ask(question: str, tamper_answer: bool = False) -> AgentResult:
         latency_ms=int((time.perf_counter() - started) * 1000),
         trace=trace,
     )
+    log_path = settings.audit_log_path()
+    if log_path:
+        from .audit import append_answer
+
+        append_answer(log_path, result)
+    return result
 
 
 def variance_review() -> dict:

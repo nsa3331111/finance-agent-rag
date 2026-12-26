@@ -1,0 +1,57 @@
+# Sovereign / offline run: the agent and an open-weights model on your own machine, no cloud model.
+#
+#   1. Pull the model once (the only step that needs the internet):
+#        docker compose -f docker-compose.offline.yml --profile pull run --rm pull
+#   2. Run with the model server cut off from the internet:
+#        docker compose -f docker-compose.offline.yml up --build
+#      UI and API on http://127.0.0.1:8000 ; audit log in the 'audit' volume.
+#   3. Check the audit log has not been edited:
+#        docker compose -f docker-compose.offline.yml exec app python -m app.audit verify /data/audit.jsonl
+#
+# The 'llm' network is internal, so the Ollama container has no route to the internet. The app container
+# also joins 'front' only to publish port 8000 on 127.0.0.1; its one outbound call is the model endpoint,
+# and local mode refuses any endpoint outside private networks. For a full air gap, run on a host with no
+# internet after step 1. See docs/offline.md.
+
+name: finance-agent-rag-offline
+
+x-model: &model ${LOCAL_LLM_MODEL:-qwen2.5:7b}
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes: [models:/root/.ollama]
+    networks: [llm]
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+
+  app:
+    build: .
+    depends_on: [ollama]
+    environment:
+      AGENT_MODE: local
+      LOCAL_LLM_BASE_URL: http://ollama:11434/v1
+      LOCAL_LLM_MODEL: *model
+      LOCAL_LLM_TIMEOUT: "600"
+      AUDIT_LOG: /data/audit.jsonl
+      RETRIEVER: bm25
+    volumes: [audit:/data]
+    ports: ["127.0.0.1:8000:8000"]
+    networks: [llm, front]
+
+  pull:
+    profiles: [pull]
+    image: ollama/ollama:latest
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama serve >/dev/null 2>&1 & sleep 4 && ollama pull ${LOCAL_LLM_MODEL:-qwen2.5:7b}"]
+    volumes: [models:/root/.ollama]
+    networks: [front]
+
+networks:
+  llm:
+    internal: true
+  front: {}
+
+volumes:
+  models: {}
+  audit: {}
