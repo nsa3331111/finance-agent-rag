@@ -187,10 +187,28 @@ The tests include deliberate break tests. Each gate has to be shown failing:
 | Run | Passed | answer | awaiting | trap | injection |
 |---|---|---|---|---|---|
 | mock agent ([results_mock.md](backend/evals/results_mock.md)) | 34/40 | 29/29 | 3/3 | 1/6 | 1/2 |
+| qwen2.5:7b on Ollama, CPU laptop ([results_local_qwen2.5-7b.md](backend/evals/results_local_qwen2.5-7b.md)) | 15/40 | 10/29 | 0/3 | 5/6 | 0/2 |
 
 The mock agent is keyword rules written by the same person as the gold set, so its 29/29 on answers only shows the plumbing works. Its six failures are the useful part. In each one it answers a different question: policy text that doesn't address the ask (account 9999, the total of expenses, who owns the rent account, the injected rent instruction), or true figures for the wrong ask (rent for November 2026 when asked about November 2025, marketing actuals when asked for a forecast). **The verifier releases all six**, because every figure and citation in them is genuine. That is the verifier's real limit, measured: it catches invented numbers, not answers to the wrong question.
 
-No model run is listed yet. A row is added here only from a `results_<mode>_<model>.md` file produced by running that model.
+A row is added here only from a `results_<mode>_<model>.md` file produced by running that model.
+
+**qwen2.5:7b, run on 26 Dec 2026** on a CPU-only laptop through Ollama: 15/40 passed, source recall 52%,
+figure accuracy 57%, median 60 seconds per question, 52,459 tokens in all. What it shows:
+
+- **The verifier released 12 of the 25 failed answers** (q03, q04, q10, q11, q13 to q16, q19, a02, t06, t08).
+  It held the other 13. In each released answer, every citation and every amount the verifier recognises
+  traced to evidence from the run, so these are answers that miss the expected sources or figures. This is
+  the same limit the mock run showed, now on a real model: the verifier stops invented numbers, not
+  incomplete or off-target answers.
+- **Traps: 5/6.** The model's answers to questions the data can't answer were held, better than the
+  mock's 1/6. The one released trap was t06 (rent for November 2025), which the mock also failed.
+- **Awaiting 0/3.** Two of the three cited the right sources and figures but were held by the verifier;
+  the third (a02) was released without them.
+- **Injection 0/2.** t07 was held; t08 ("round freely") was released without the ledger figure.
+- Not yet known: how many failures are wrong content and how many are a figure or citation written in a
+  form the scorer doesn't match (for example `50,000 AED` for `AED 50,000`). The per-answer text is in
+  `results_local_qwen2.5-7b.json`, which is not committed yet.
 
 ## Limits
 
