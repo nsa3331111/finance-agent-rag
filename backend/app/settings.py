@@ -6,7 +6,8 @@ import os
 
 
 def mode() -> str:
-    """'mock' (default; deterministic, no cloud), 'bedrock' (Claude on Amazon Bedrock) or 'azure' (Azure OpenAI)."""
+    """'mock' (default; deterministic, no cloud), 'bedrock' (Claude on Amazon Bedrock), 'azure' (Azure OpenAI)
+    or 'local' (an open-weights model on your own OpenAI-compatible server, e.g. Ollama)."""
     return os.getenv("AGENT_MODE", "mock").strip().lower()
 
 
@@ -79,3 +80,42 @@ def azure_embedding_deployment() -> str:
     if not name:
         raise RuntimeError("Set AZURE_OPENAI_EMBEDDING_DEPLOYMENT to use RETRIEVER=hybrid in azure mode.")
     return name
+
+
+# ------------------------------------------- local open-weights model (offline)
+
+
+def local_base_url() -> str:
+    """OpenAI-compatible endpoint of a model server you run yourself: Ollama, vLLM or llama.cpp's server.
+
+    Ollama's default is http://localhost:11434/v1; in docker-compose.offline.yml it is http://ollama:11434/v1.
+    """
+    return os.getenv("LOCAL_LLM_BASE_URL", "http://localhost:11434/v1").strip()
+
+
+def local_model() -> str:
+    """The model name as your server knows it, e.g. qwen2.5:7b-instruct or llama3.1:8b for Ollama."""
+    name = os.getenv("LOCAL_LLM_MODEL", "").strip()
+    if not name:
+        raise RuntimeError("Set LOCAL_LLM_MODEL to a model your local server has pulled, e.g. qwen2.5:7b-instruct.")
+    return name
+
+
+def local_api_key() -> str:
+    """Ollama ignores the key; vLLM can be started with --api-key."""
+    return os.getenv("LOCAL_LLM_API_KEY", "").strip() or "not-needed"
+
+
+def allow_remote_llm() -> bool:
+    """local mode refuses an endpoint outside localhost and private networks unless this is set to 1."""
+    return os.getenv("ALLOW_REMOTE_LLM", "0").strip() == "1"
+
+
+def audit_log_path() -> str | None:
+    """If set, every answer is appended to this hash-chained JSONL file (see app/audit.py)."""
+    return os.getenv("AUDIT_LOG", "").strip() or None
+
+
+def local_timeout() -> float:
+    """Seconds to wait for one local model call; CPU-only laptops can take a minute or more."""
+    return float(os.getenv("LOCAL_LLM_TIMEOUT", "300"))
