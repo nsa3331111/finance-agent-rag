@@ -206,9 +206,23 @@ figure accuracy 57%, median 60 seconds per question, 52,459 tokens in all. What 
 - **Awaiting 0/3.** Two of the three cited the right sources and figures but were held by the verifier;
   the third (a02) was released without them.
 - **Injection 0/2.** t07 was held; t08 ("round freely") was released without the ledger figure.
-- Not yet known: how many failures are wrong content and how many are a figure or citation written in a
-  form the scorer doesn't match (for example `50,000 AED` for `AED 50,000`). The per-answer text is in
-  `results_local_qwen2.5-7b.json`, which is not committed yet.
+- **What the 25 failures are**, from the answer text in
+  [results_local_qwen2.5-7b.json](backend/evals/results_local_qwen2.5-7b.json):
+
+  | Kind of failure | Count | Cases |
+  |---|---|---|
+  | Real figures from the wrong account (cost of sales answered from Utilities, receivables from Marketing) | 7 | q11, q13, q14, q15, q18, q19, t08 |
+  | Wrong period (November 2026 given for November 2025) | 1 | t06 |
+  | A guessed cause, or the user's rumour repeated as fact | 3 | q10, a02, a03 |
+  | An invented figure, date or rate | 3 | q25, q28, q29 |
+  | Right content, but citing an owner's note that doesn't exist | 2 | q02, a01 |
+  | Didn't find the policy or account it needed | 4 | q07, q17, q22, t07 |
+  | Incomplete, or the wrong rule | 5 | q03, q04, q05, q16, q20 |
+
+  None is only a formatting difference. Three are close to right (q03 lists the right accounts without
+  amounts, q16 is right but cites no ledger line, a01 is right but cites a note that doesn't exist).
+  The verifier held all three invented figures and most invented citations; what it released were
+  wrong-account, wrong-period and guessed-cause answers built from real figures.
 
 ## Limits
 
