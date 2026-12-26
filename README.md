@@ -157,7 +157,7 @@ make deploy   # builds the UI, packages it with the API, runs sam build + sam de
 ## Tests and evals
 
 ```bash
-make test   # 76 tests
+make test   # 87 tests
 make eval   # 40-question gold set, writes backend/evals/results_<mode>.md and .json
 ```
 
@@ -186,8 +186,9 @@ The tests include deliberate break tests. Each gate has to be shown failing:
 
 | Run | Passed | answer | awaiting | trap | injection |
 |---|---|---|---|---|---|
-| mock agent ([results_mock.md](backend/evals/results_mock.md)) | 34/40 | 29/29 | 3/3 | 1/6 | 1/2 |
-| qwen2.5:7b on Ollama, CPU laptop ([results_local_qwen2.5-7b.md](backend/evals/results_local_qwen2.5-7b.md)) | 15/40 | 10/29 | 0/3 | 5/6 | 0/2 |
+| mock agent, verifier with question checks ([results_mock.md](backend/evals/results_mock.md)) | 36/40 | 29/29 | 3/3 | 3/6 | 1/2 |
+| mock agent, first verifier | 34/40 | 29/29 | 3/3 | 1/6 | 1/2 |
+| qwen2.5:7b on Ollama, CPU laptop, first verifier ([results_local_qwen2.5-7b.md](backend/evals/results_local_qwen2.5-7b.md)) | 15/40 | 10/29 | 0/3 | 5/6 | 0/2 |
 
 The mock agent is keyword rules written by the same person as the gold set, so its 29/29 on answers only shows the plumbing works. Its six failures are the useful part. In each one it answers a different question: policy text that doesn't address the ask (account 9999, the total of expenses, who owns the rent account, the injected rent instruction), or true figures for the wrong ask (rent for November 2026 when asked about November 2025, marketing actuals when asked for a forecast). **The verifier releases all six**, because every figure and citation in them is genuine. That is the verifier's real limit, measured: it catches invented numbers, not answers to the wrong question.
 
@@ -224,11 +225,25 @@ figure accuracy 57%, median 60 seconds per question, 52,459 tokens in all. What 
   The verifier held all three invented figures and most invented citations; what it released were
   wrong-account, wrong-period and guessed-cause answers built from real figures.
 
+### The fix: three checks that need the question
+
+After the qwen run, the verifier also checks, when it knows the question:
+
+- **answers_the_named_account:** if the question names accounts, every ledger line the answer cites must be one of them.
+- **period_in_ledger:** the question asks about a month the ledger holds (November 2026, or October 2026 as the prior month).
+- **cause_backed_by_owner_note:** an answer that gives a cause ("due to", "could be", "may have") must cite an owner's note.
+
+Replayed on the 40 answers qwen2.5:7b actually gave, the three checks hold 9 of the 12 wrong answers
+the first verifier released (q10, q11, q13, q14, q15, q19, a02, t06, t08) and none of the 10 correct
+ones (`tests/test_verifier_question_checks.py`). They miss q03, q04 and q16, which state no wrong figure.
+That is a replay of recorded answers, not a new model run; the qwen row above stays as it ran until the
+model is run again with this verifier.
+
 ## Limits
 
 - Synthetic data only. No real company, client or ledger is used.
 - The Bedrock, Azure OpenAI and local tool loops are tested here against scripted fakes, not live models. Quote a model's numbers only from a committed results file for that model.
-- The verifier checks figures and citations. It does not judge whether the answer fits the question: the mock eval shows true figures for the wrong period being released. In a real close, a person signs off.
+- The verifier checks figures, citations, the account and period asked about, and that a stated cause has an owner's note. It still does not judge whether the answer is complete or uses the right rule (q03, q04, q16 in the qwen run). In a real close, a person signs off.
 - The audit log shows tampering after the fact; it is not signed or encrypted.
 - Retrieval is over 24 short sections. A real policy library would need chunking by clause, metadata filters and access control.
 

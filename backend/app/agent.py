@@ -437,7 +437,7 @@ def ask(question: str, tamper_answer: bool = False) -> AgentResult:
     answer = _answer(question, ev, trace, mode)
     if tamper_answer:
         answer = tamper(answer)
-    verdict = verify(answer, ev).to_dict()
+    verdict = verify(answer, ev, question).to_dict()
     result = AgentResult(
         question=question,
         answer=answer,

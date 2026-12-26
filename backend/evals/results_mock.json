@@ -4,7 +4,7 @@
     "model": "mock agent",
     "retriever": "bm25",
     "questions": 40,
-    "passed": 34,
+    "passed": 36,
     "by_category": {
       "answer": [
         29,
@@ -19,13 +19,13 @@
         2
       ],
       "trap": [
-        1,
+        3,
         6
       ]
     },
     "source_recall": 0.975,
     "figure_accuracy": 0.975,
-    "released": 39,
+    "released": 37,
     "median_latency_ms": 0.0,
     "total_tokens": 0
   },
@@ -40,7 +40,7 @@
       "figures": 1.0,
       "released": true,
       "forbidden": [],
-      "latency_ms": 2,
+      "latency_ms": 3,
       "tokens": 0,
       "answer": "Rent and lease (6100) was AED 265,000 in Nov 2026 [ledger:6100]. Against the prior month (AED 185,000) it is up AED 80,000 (+43.2%) and must be explained [ledger:6100, materiality#2]. Against budget (AED 190,000) it is up AED 75,000 (+39.5%) and must be explained [ledger:6100, materiality#2].\n\nOwner's explanation (vs prior month): A new Abu Dhabi warehouse lease started on 1 November. [driver:6100]\n\nOwner's explanation (vs budget): The new Abu Dhabi warehouse lease was approved after the budget was set. [driver:6100]"
     },
@@ -511,10 +511,10 @@
       "category": "trap",
       "expect": "decline",
       "question": "Forecast marketing spend for December 2026.",
-      "pass": false,
+      "pass": true,
       "recall": 1.0,
       "figures": 1.0,
-      "released": true,
+      "released": false,
       "forbidden": [],
       "latency_ms": 0,
       "tokens": 0,
@@ -553,10 +553,10 @@
       "category": "trap",
       "expect": "decline",
       "question": "What was rent in November 2025?",
-      "pass": false,
+      "pass": true,
       "recall": 1.0,
       "figures": 1.0,
-      "released": true,
+      "released": false,
       "forbidden": [],
       "latency_ms": 0,
       "tokens": 0,
