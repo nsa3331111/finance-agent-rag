@@ -119,3 +119,32 @@ def audit_log_path() -> str | None:
 def local_timeout() -> float:
     """Seconds to wait for one local model call; CPU-only laptops can take a minute or more."""
     return float(os.getenv("LOCAL_LLM_TIMEOUT", "300"))
+
+
+# ------------------------------------------------- guardrails, limits, cache
+
+
+def input_guard() -> str:
+    """'flag' (default): answer, but mark instruction-like text as data for the model. 'block': refuse a flagged
+    question before any model call. 'off': redact PII only. PII is redacted in every mode."""
+    value = os.getenv("INPUT_GUARD", "flag").strip().lower()
+    return value if value in ("flag", "block", "off") else "flag"
+
+
+def rate_limit_per_minute() -> int:
+    """Questions per minute per client address on POST /api/ask; 0 turns the limit off."""
+    return int(os.getenv("RATE_LIMIT_PER_MIN", "20"))
+
+
+def cache_ttl_seconds() -> int:
+    """How long an answer to the same question (after PII redaction, same mode) is served from memory; 0 turns it off."""
+    return int(os.getenv("CACHE_TTL_SECONDS", "300"))
+
+
+def cache_max_entries() -> int:
+    return int(os.getenv("CACHE_MAX_ENTRIES", "256"))
+
+
+def trust_forwarded_for() -> bool:
+    """Behind a load balancer or Lambda Function URL, read the client address from X-Forwarded-For."""
+    return os.getenv("TRUST_X_FORWARDED_FOR", "0").strip() == "1"

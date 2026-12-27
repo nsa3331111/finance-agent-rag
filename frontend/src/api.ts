@@ -27,7 +27,20 @@ export type AskResponse = {
   ledger: LedgerFact[];
   tool_calls: { tool: string; input: Record<string, unknown> }[];
   latency_ms: number;
+  guard: {
+    action: "pass" | "flag" | "block";
+    injection_score: number;
+    injection_rules: { rule: string; match: string; weight: number }[];
+    pii_redacted: string[];
+    question_sent_to_model: string;
+    pii_redacted_in_answer: string[];
+  };
+  trace_id: string;
+  cached?: boolean;
 };
+
+export type TraceSpan = { index: number; parent: number | null; name: string; start_ms: number; duration_ms: number; status: string; attributes: Record<string, unknown> };
+export type Trace = { trace_id: string; name: string; duration_ms: number; attributes: Record<string, unknown>; spans: TraceSpan[] };
 
 export type ReviewRow = LedgerFact & {
   commentary?: string;
@@ -65,4 +78,5 @@ export const api = {
   ask: (question: string, tamper = false) => call<AskResponse>("/api/ask", { method: "POST", body: JSON.stringify({ question, tamper }) }),
   review: () => call<Review>("/api/variance-review"),
   policies: () => call<Source[]>("/api/policies"),
+  trace: (id: string) => call<Trace>(`/api/traces/${encodeURIComponent(id)}`),
 };
