@@ -1,5 +1,7 @@
 # finance-agent-rag
 
+**Live demo: [finance-agent-rag-demo.onrender.com](https://finance-agent-rag-demo.onrender.com)** (mock mode, synthetic data; the free host sleeps when idle, so the first load can take about a minute). Also live: the [AP exception desk](https://ap-exception-desk-demo.onrender.com).
+
 A month-end close agent that answers finance questions from company policy and the trial balance, drafts variance commentary, and checks its own answers before anyone sees them.
 
 **The model proposes; code decides.** Retrieval finds the policy, a deterministic ledger engine computes every figure, the model writes the answer from tool results only, and a verifier holds any answer whose figures or citations it can't trace back to the evidence.
@@ -207,8 +209,8 @@ Claude Code: `claude mcp add finance-agent-rag -- python -m app.mcp_server` from
 
 ## Live demo
 
-The demo is ready to deploy in mock mode (no model, no keys) with [`render.yaml`](render.yaml) on
-Render's free plan, `template.yaml` on AWS Lambda, or the `Dockerfile` anywhere that runs a container.
+The demo runs at [finance-agent-rag-demo.onrender.com](https://finance-agent-rag-demo.onrender.com), deployed from [`render.yaml`](render.yaml) on
+Render's free plan in mock mode (no model, no keys). The same app can also run on AWS Lambda with `template.yaml`, or anywhere that runs a container with the `Dockerfile`.
 CI builds the container and smoke-tests it (health, UI, a verified answer with PII removed, the rate limit).
 Steps and costs: [docs/deploy-demo.md](docs/deploy-demo.md).
 
