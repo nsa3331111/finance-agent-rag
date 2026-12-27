@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import retrieval
+import functools
+
+from . import retrieval, tracing
 from .data import Chunk, account_by_code, chunk_by_id, load_accounts
 from .ledger import Variance, all_variances, fmt_aed, fmt_pct, variance_for
 
@@ -42,6 +44,23 @@ class Evidence:
         return ids
 
 
+def _traced(name: str):
+    """Each tool call becomes a span in the request's trace (see app/tracing.py)."""
+
+    def wrap(fn):
+        @functools.wraps(fn)
+        def inner(*args, **kwargs):
+            with tracing.span(f"tool.{name}") as sp:
+                out = fn(*args, **kwargs)
+                if sp is not None:
+                    sp.attributes["results"] = len(out) if isinstance(out, list) else (0 if "error" in out else 1)
+                return out
+
+        return inner
+
+    return wrap
+
+
 def find_accounts(query: str) -> list[dict]:
     q = query.lower()
     hits = []
@@ -55,6 +74,7 @@ def find_accounts(query: str) -> list[dict]:
     return hits
 
 
+@_traced("search_policies")
 def tool_search_policies(ev: Evidence, query: str, k: int = 3) -> list[dict]:
     hits = retrieval.search(query, k)
     for h in hits:
@@ -64,6 +84,7 @@ def tool_search_policies(ev: Evidence, query: str, k: int = 3) -> list[dict]:
     return out
 
 
+@_traced("get_variance")
 def tool_get_variance(ev: Evidence, account: str, basis: str) -> dict:
     if account_by_code(account) is None:
         return {"error": f"unknown account {account}"}
@@ -73,6 +94,7 @@ def tool_get_variance(ev: Evidence, account: str, basis: str) -> dict:
     return describe(v)
 
 
+@_traced("list_material_variances")
 def tool_list_material(ev: Evidence) -> list[dict]:
     out = []
     for v in all_variances():
@@ -96,6 +118,7 @@ def _record(ev: Evidence, v: Variance) -> None:
             ev.chunks[chunk.id] = chunk
 
 
+@_traced("find_accounts")
 def tool_find_accounts(ev: Evidence, query: str) -> list[dict]:
     hits = find_accounts(query)
     ev.calls.append({"tool": "find_accounts", "input": {"query": query}, "output": [h["account"] for h in hits]})

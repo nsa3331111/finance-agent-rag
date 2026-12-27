@@ -17,9 +17,10 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 
-from . import settings
+from . import guardrails, settings, tracing
 from .data import PERIOD, PRIOR_PERIOD, chunk_by_id
 from .ledger import Variance, all_variances, fmt_aed, fmt_pct
 from .retrieval import tokenize
@@ -89,6 +90,8 @@ class AgentResult:
     verdict: dict
     latency_ms: int
     trace: list[dict] = field(default_factory=list)
+    guard: dict = field(default_factory=dict)
+    trace_id: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -104,6 +107,8 @@ class AgentResult:
             "ledger": [describe(v) for v in self.evidence.variances.values()],
             "tool_calls": self.evidence.calls,
             "latency_ms": self.latency_ms,
+            "guard": self.guard,
+            "trace_id": self.trace_id,
         }
 
 
@@ -222,14 +227,17 @@ def _run_tool(ev: Evidence, name: str, args: dict):
 def _bedrock(question: str, ev: Evidence, trace: list[dict]) -> str:
     client = _bedrock_client()
     messages = [{"role": "user", "content": [{"text": question}]}]
-    for _ in range(settings.max_agent_turns()):
-        resp = client.converse(
-            modelId=settings.bedrock_model_id(),
-            system=[{"text": SYSTEM_PROMPT}],
-            messages=messages,
-            toolConfig={"tools": TOOL_SPECS},
-            inferenceConfig={"maxTokens": 800, "temperature": 0},
-        )
+    for turn in range(settings.max_agent_turns()):
+        with tracing.span("model.call", provider="bedrock", turn=turn) as sp:
+            resp = client.converse(
+                modelId=settings.bedrock_model_id(),
+                system=[{"text": SYSTEM_PROMPT}],
+                messages=messages,
+                toolConfig={"tools": TOOL_SPECS},
+                inferenceConfig={"maxTokens": 800, "temperature": 0},
+            )
+            if sp is not None:
+                sp.attributes.update(stop_reason=resp.get("stopReason"), usage=resp.get("usage"))
         msg = resp["output"]["message"]
         messages.append(msg)
         trace.append({"stop_reason": resp.get("stopReason"), "usage": resp.get("usage")})
@@ -312,9 +320,12 @@ def _azure_params(max_tokens: int) -> dict:
 def _chat_tool_loop(client, params: dict, question: str, ev: Evidence, trace: list[dict]) -> str:
     """The Chat Completions function-calling loop, shared by Azure OpenAI and local OpenAI-compatible servers."""
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]
-    for _ in range(settings.max_agent_turns()):
-        resp = client.chat.completions.create(messages=messages, tools=AZURE_TOOLS, **params)
-        choice = resp.choices[0]
+    for turn in range(settings.max_agent_turns()):
+        with tracing.span("model.call", provider="openai-compatible", model=params.get("model"), turn=turn) as sp:
+            resp = client.chat.completions.create(messages=messages, tools=AZURE_TOOLS, **params)
+            choice = resp.choices[0]
+            if sp is not None:
+                sp.attributes.update(stop_reason=choice.finish_reason, usage=_usage(resp))
         msg = choice.message
         trace.append({"stop_reason": choice.finish_reason, "usage": _usage(resp)})
         if not msg.tool_calls:
@@ -429,30 +440,76 @@ def tamper(answer: str) -> str:
     return answer[: match.start(1)] + f"{wrong:,}" + answer[match.end(1) :]
 
 
+BLOCKED_ANSWER = (
+    "This question was not sent to the model: it contains instructions to the assistant "
+    "(for example to ignore its rules or switch off checks). Ask the finance question on its own."
+)
+
+
 def ask(question: str, tamper_answer: bool = False) -> AgentResult:
     started = time.perf_counter()
-    ev = Evidence()
-    trace: list[dict] = []
     mode = settings.mode()
-    answer = _answer(question, ev, trace, mode)
-    if tamper_answer:
-        answer = tamper(answer)
-    verdict = verify(answer, ev, question).to_dict()
-    result = AgentResult(
-        question=question,
-        answer=answer,
-        mode=mode,
-        evidence=ev,
-        verdict=verdict,
-        latency_ms=int((time.perf_counter() - started) * 1000),
-        trace=trace,
-    )
-    log_path = settings.audit_log_path()
-    if log_path:
-        from .audit import append_answer
+    with ExitStack() as stack:
+        if tracing.current_trace_id() is None:
+            stack.enter_context(tracing.start_trace("ask", mode=mode))
+        trace_id = tracing.current_trace_id()
+        ev = Evidence()
+        trace: list[dict] = []
 
-        append_answer(log_path, result)
-    return result
+        with tracing.span("guard.input") as sp:
+            guard = guardrails.check_question(question, settings.input_guard())
+            if sp is not None:
+                sp.attributes.update(action=guard.action, injection_score=guard.injection_score, pii=guard.pii)
+        tracing.annotate(guard_action=guard.action, pii_redacted=len(guard.pii))
+        safe_question = guard.question  # PII replaced; this is what the model, trace and audit log see
+        leaked: list = []
+
+        if guard.action == "block":
+            answer = BLOCKED_ANSWER
+            verdict = {
+                "status": "held",
+                "checks": [{"name": "input_guard", "passed": False,
+                            "detail": "Instruction-like text: " + ", ".join(f.rule for f in guard.injection)}],
+            }
+        else:
+            # A model gets a flagged question wrapped as data; the mock agent is keyword rules, not a model.
+            model_question = guardrails.wrap_for_model(safe_question) if guard.flagged and mode != "mock" else safe_question
+            with tracing.span("agent.answer", mode=mode):
+                answer = _answer(model_question, ev, trace, mode)
+            if tamper_answer:
+                answer = tamper(answer)
+            with tracing.span("guard.output") as sp:
+                leaked = guardrails.scan_pii(answer)
+                if leaked:
+                    answer = guardrails.redact(answer, leaked)
+                if sp is not None:
+                    sp.attributes["pii_redacted"] = [p.kind for p in leaked]
+            with tracing.span("verifier") as sp:
+                verdict = verify(answer, ev, safe_question).to_dict()
+                if sp is not None:
+                    sp.attributes.update(status=verdict["status"],
+                                         failed=[c["name"] for c in verdict["checks"] if not c["passed"]])
+        guard_dict = {**guard.to_dict(), "pii_redacted_in_answer": [p.kind for p in leaked]}
+        tracing.annotate(status=verdict["status"], tool_calls=len(ev.calls))
+
+        result = AgentResult(
+            question=safe_question,
+            answer=answer,
+            mode=mode,
+            evidence=ev,
+            verdict=verdict,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            trace=trace,
+            guard=guard_dict,
+            trace_id=trace_id,
+        )
+        log_path = settings.audit_log_path()
+        if log_path:
+            from .audit import append_answer
+
+            with tracing.span("audit.append"):
+                append_answer(log_path, result)
+        return result
 
 
 def variance_review() -> dict:
