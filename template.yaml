@@ -38,6 +38,8 @@ Resources:
           AGENT_MODE: !Ref AgentMode
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           RETRIEVER: !Ref Retriever
+          RATE_LIMIT_PER_MIN: "10"
+          INPUT_GUARD: flag
       Policies:
         - Statement:
             - Effect: Allow
