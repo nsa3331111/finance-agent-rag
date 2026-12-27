@@ -205,6 +205,13 @@ Claude Code: `claude mcp add finance-agent-rag -- python -m app.mcp_server` from
 
 `ask_close_agent` uses whichever `AGENT_MODE` the server was started with, so an MCP client can get answers written by Claude on Bedrock, GPT on Azure, or the offline mock, all checked by the same verifier.
 
+## Live demo
+
+The demo is ready to deploy in mock mode (no model, no keys) with [`render.yaml`](render.yaml) on
+Render's free plan, `template.yaml` on AWS Lambda, or the `Dockerfile` anywhere that runs a container.
+CI builds the container and smoke-tests it (health, UI, a verified answer with PII removed, the rate limit).
+Steps and costs: [docs/deploy-demo.md](docs/deploy-demo.md).
+
 ## Deploy to Azure Container Apps
 
 See [docs/deploy-azure.md](docs/deploy-azure.md): Azure OpenAI with a model deployment capped by capacity, the `Dockerfile` built and run in Azure Container Apps, keyless access through a managed identity, scale to zero, and one command to remove it all.
