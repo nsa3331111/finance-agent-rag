@@ -16,6 +16,7 @@ COPY backend/ ./
 COPY --from=ui /ui/dist ./static
 RUN useradd --create-home appuser && mkdir -p /data && chown appuser /data
 USER appuser
-ENV AGENT_MODE=mock RETRIEVER=bm25
+ENV AGENT_MODE=mock RETRIEVER=bm25 PYTHONUNBUFFERED=1
 EXPOSE 8000
-CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
+# Render, Cloud Run and Container Apps pass the port in $PORT; 8000 otherwise.
+CMD ["sh", "-c", "exec uvicorn app.api:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=*"]

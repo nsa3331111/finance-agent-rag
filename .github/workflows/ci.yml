@@ -17,3 +17,20 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: "22" }
       - run: cd frontend && npm ci && npm run build
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t finance-agent-rag .
+      - name: Smoke test the container the demo runs
+        run: |
+          docker run -d --name demo -p 8000:10000 -e PORT=10000 -e RATE_LIMIT_PER_MIN=3 finance-agent-rag
+          for i in $(seq 1 30); do curl -sf localhost:8000/api/health && break; sleep 1; done
+          curl -sf localhost:8000/ | grep -q "<html"
+          curl -sf -X POST localhost:8000/api/ask -H 'content-type: application/json' \
+            -d '{"question":"Why is rent up this month? Mail me at a@b.com"}' | tee /tmp/ask.json
+          python3 -c "import json; r=json.load(open('/tmp/ask.json')); assert r['status']=='verified' and r['guard']['pii_redacted']==['EMAIL'], r"
+          codes=$(for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code} ' -X POST localhost:8000/api/ask -H 'content-type: application/json' -d '{"question":"What is rent?"}'; done)
+          echo "$codes"; echo "$codes" | grep -q 429
+      - if: always()
+        run: docker logs demo || true
