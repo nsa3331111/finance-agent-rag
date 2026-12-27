@@ -1,0 +1,24 @@
+# Render Blueprint for a public demo: mock mode (no model, no keys, no token cost), on Render's free plan.
+# In the Render dashboard: New > Blueprint > connect this repository > Deploy Blueprint.
+# The free plan sleeps after 15 minutes without traffic; the first visit after that takes a while to wake it.
+services:
+  - type: web
+    name: finance-agent-rag-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: AGENT_MODE
+        value: mock
+      - key: INPUT_GUARD
+        value: flag
+      - key: RATE_LIMIT_PER_MIN
+        value: "10"
+      - key: TRUST_X_FORWARDED_FOR
+        value: "1"
+      - key: CACHE_TTL_SECONDS
+        value: "600"
