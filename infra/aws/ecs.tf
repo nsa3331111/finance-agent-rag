@@ -8,7 +8,7 @@ resource "aws_ecs_cluster" "main" {
 
   setting {
     name  = "containerInsights"
-    value = "enabled"
+    value = var.container_insights ? "enabled" : "disabled"
   }
 }
 
@@ -47,6 +47,7 @@ resource "aws_ecs_task_definition" "app" {
         { name = "RATE_LIMIT_PER_MIN", value = tostring(var.rate_limit_per_min) },
         { name = "TRUST_X_FORWARDED_FOR", value = "1" }, # the ALB sets X-Forwarded-For; the task only accepts ALB traffic
         { name = "LOG_LEVEL", value = "INFO" },
+        { name = "AWS_REGION", value = var.region }, # the app's Bedrock client reads this; without it, it falls back to us-east-1
       ],
       local.bedrock ? [{ name = "BEDROCK_MODEL_ID", value = var.bedrock_model_id }] : [],
     )

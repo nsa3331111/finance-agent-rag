@@ -50,6 +50,11 @@ run "mock_mode_task_role_has_no_permissions" {
     condition     = !contains([for e in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment : e.name], "BEDROCK_MODEL_ID")
     error_message = "Mock mode should not pass a model ID."
   }
+
+  assert {
+    condition     = contains([for e in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment : "${e.name}=${e.value}"], "AWS_REGION=eu-central-1")
+    error_message = "The app must be told its region, or its Bedrock client calls us-east-1."
+  }
 }
 
 run "execution_role_is_scoped_to_this_repository_and_log_group" {
@@ -178,4 +183,33 @@ run "wildcard_model_arns_are_refused" {
   }
 
   expect_failures = [var.bedrock_model_arns]
+}
+
+run "guide_first_run_settings" {
+  command = apply
+
+  # The settings docs/deploy-aws.md uses for the first deploy.
+  variables {
+    region              = "eu-central-1"
+    agent_mode          = "mock"
+    container_insights  = false
+    force_delete_images = true
+    allowed_cidrs       = ["203.0.113.10/32"]
+    image_tag           = "abc1234"
+  }
+
+  assert {
+    condition     = one(aws_ecs_cluster.main.setting).value == "disabled"
+    error_message = "container_insights = false should turn Container Insights off."
+  }
+
+  assert {
+    condition     = keys(aws_vpc_security_group_ingress_rule.alb_http) == ["203.0.113.10/32"]
+    error_message = "allowed_cidrs should be the only source allowed into the load balancer."
+  }
+
+  assert {
+    condition     = endswith(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].image, "/finance-agent-rag:abc1234")
+    error_message = "The task should run the pushed tag."
+  }
 }
