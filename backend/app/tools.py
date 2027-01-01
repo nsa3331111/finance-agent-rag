@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass, field
-
-import functools
 
 from . import retrieval, tracing
 from .data import Chunk, account_by_code, chunk_by_id, load_accounts

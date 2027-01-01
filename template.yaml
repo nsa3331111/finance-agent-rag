@@ -16,11 +16,25 @@ Parameters:
     Type: String
     Default: bm25
     AllowedValues: [bm25, hybrid]
+  BedrockModelArns:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: Bedrock mode only. The exact model and inference-profile ARNs the function may invoke (for a cross-region profile, also the foundation-model ARN in each region it routes to). No wildcards.
   UrlAuth:
     Type: String
     Default: NONE
     AllowedValues: [NONE, AWS_IAM]
     Description: Use AWS_IAM in bedrock mode unless you accept that anyone with the URL can spend model tokens.
+
+Rules:
+  BedrockNeedsModelArns:
+    RuleCondition: !Equals [!Ref AgentMode, bedrock]
+    Assertions:
+      - Assert: !Not [!Contains [!Ref BedrockModelArns, ""]]
+        AssertDescription: Bedrock mode needs BedrockModelArns; the function is granted nothing else.
+
+Conditions:
+  IsBedrock: !Equals [!Ref AgentMode, bedrock]
 
 Resources:
   AgentFunction:
@@ -40,11 +54,15 @@ Resources:
           RETRIEVER: !Ref Retriever
           RATE_LIMIT_PER_MIN: "10"
           INPUT_GUARD: flag
+      # Least privilege: no permissions in mock mode; in bedrock mode, InvokeModel on the listed ARNs only.
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action: [bedrock:InvokeModel]
-              Resource: "*"
+        - !If
+          - IsBedrock
+          - Statement:
+              - Effect: Allow
+                Action: [bedrock:InvokeModel]
+                Resource: !Ref BedrockModelArns
+          - !Ref AWS::NoValue
       FunctionUrlConfig:
         AuthType: !Ref UrlAuth
 

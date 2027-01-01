@@ -1,6 +1,33 @@
-﻿name: ci
-on: [push, pull_request, workflow_dispatch]
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Read-only token; no secrets are used anywhere in this pipeline.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Python lint (ruff.toml)
+        run: pip install "ruff==0.16.9" && ruff check backend
+      - uses: actions/setup-node@v5
+        with: { node-version: "22" }
+      - name: TypeScript type check
+        run: cd frontend && npm ci && npm run typecheck
+      - name: Dockerfile lint (hadolint)
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 < Dockerfile
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -10,6 +37,7 @@ jobs:
       - run: pip install -r backend/requirements-dev.txt
       - run: cd backend && python -m pytest -q
       - run: cd backend && python -m evals.run_eval
+
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -17,6 +45,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: "22" }
       - run: cd frontend && npm ci && npm run build
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -32,5 +61,52 @@ jobs:
           python3 -c "import json; r=json.load(open('/tmp/ask.json')); assert r['status']=='verified' and r['guard']['pii_redacted']==['EMAIL'], r"
           codes=$(for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code} ' -X POST localhost:8000/api/ask -H 'content-type: application/json' -d '{"question":"What is rent?"}'; done)
           echo "$codes"; echo "$codes" | grep -q 429
+      - name: Container runs as non-root and reports healthy
+        run: |
+          test "$(docker exec demo id -u)" = "10001"
+          for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' demo)" = healthy ] && break; sleep 2; done
+          docker inspect -f '{{.State.Health.Status}}' demo | grep -qx healthy
       - if: always()
-        run: docker logs demo || true
+        run: docker logs demo || true; docker rm -f demo || true
+      - name: docker compose (API + nginx UI), read-only containers
+        run: |
+          docker compose up -d --build --wait --wait-timeout 120
+          curl -sf localhost:8080/ | grep -q '<div id="root"'
+          curl -sf localhost:8080/api/health | grep -q '"ok":true'
+          curl -sf -X POST localhost:8080/api/ask -H 'content-type: application/json' \
+            -d '{"question":"Why is rent up this month?"}' | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['status']=='verified', r"
+          test "$(docker compose exec -T web id -u)" = "101"
+          test "$(docker compose exec -T api id -u)" = "10001"
+      - if: always()
+        run: docker compose logs || true; docker compose down
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.9.8" }
+      - name: Format
+        run: terraform fmt -check -recursive -diff
+      - name: Init (no backend, no credentials)
+        run: terraform init -backend=false -input=false
+      - name: Validate
+        run: terraform validate
+      - name: Tests against a mocked AWS provider (nothing is created)
+        run: terraform test
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Security scan (checkov; skips and reasons are in .checkov.yaml)
+        run: pip install "checkov==3.4.20" && checkov -d . --config-file .checkov.yaml
+
+  sam:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Lint the AWS Lambda template (SAM)
+        run: pip install "cfn-lint==1.64.0" && cfn-lint template.yaml

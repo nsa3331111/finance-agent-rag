@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (ignored by git) and edit. No secrets belong here: the app uses the task role.
+region     = "eu-central-1"
+image_tag  = "0.1.0"
+agent_mode = "mock"
+
+# Bedrock mode: the exact IDs and ARNs enabled in your account (Bedrock console > Model access).
+# agent_mode         = "bedrock"
+# bedrock_model_id   = "<model or inference-profile ID>"
+# bedrock_model_arns = ["arn:aws:bedrock:eu-central-1::foundation-model/<model ID>"]
+
+# HTTPS: an ACM certificate in the same region.
+# certificate_arn = "arn:aws:acm:eu-central-1:<account>:certificate/<id>"

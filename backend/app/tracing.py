@@ -25,7 +25,7 @@ from threading import Lock
 
 log = logging.getLogger("finance_agent_rag")
 
-_current: contextvars.ContextVar["Trace | None"] = contextvars.ContextVar("trace", default=None)
+_current: contextvars.ContextVar[Trace | None] = contextvars.ContextVar("trace", default=None)
 _parent: contextvars.ContextVar[int | None] = contextvars.ContextVar("parent_span", default=None)
 
 
@@ -60,7 +60,7 @@ class Trace:
 
 class _Store:
     def __init__(self) -> None:
-        self._items: "OrderedDict[str, dict]" = OrderedDict()
+        self._items: OrderedDict[str, dict] = OrderedDict()
         self._lock = Lock()
 
     def put(self, trace: dict) -> None:

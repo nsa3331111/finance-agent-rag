@@ -58,7 +58,7 @@ class AnswerCache:
         self.ttl = ttl_seconds
         self.max = max_entries
         self.clock = clock
-        self._items: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()
+        self._items: OrderedDict[str, tuple[float, dict]] = OrderedDict()
         self._lock = Lock()
         self.hits = 0
         self.misses = 0

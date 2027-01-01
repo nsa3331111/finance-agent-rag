@@ -1,8 +1,7 @@
 """local mode: the real OpenAI SDK against an OpenAI-compatible server on 127.0.0.1, as Ollama or vLLM would serve it."""
 
-import pytest
-
 import app.agent as agent
+import pytest
 from tests.fake_openai_server import FakeChatServer
 
 RENT_ANSWER = (

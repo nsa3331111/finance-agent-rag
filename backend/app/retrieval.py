@@ -60,7 +60,7 @@ class BM25:
     def search(self, query: str, k: int = 4) -> list[Hit]:
         q = tokenize(query)
         scored = []
-        for chunk, doc in zip(self.chunks, self.docs):
+        for chunk, doc in zip(self.chunks, self.docs, strict=True):
             tf = Counter(doc)
             score = 0.0
             for term in q:
@@ -103,7 +103,7 @@ class TitanEmbedder:
         if self._chunk_vecs is None:
             self._chunk_vecs = [self.embed(f"{c.heading}. {c.text}") for c in chunks]
         qv = self.embed(query)
-        scored = [Hit(c, sum(a * b for a, b in zip(qv, v))) for c, v in zip(chunks, self._chunk_vecs)]
+        scored = [Hit(c, sum(a * b for a, b in zip(qv, v, strict=True))) for c, v in zip(chunks, self._chunk_vecs, strict=True)]
         scored.sort(key=lambda h: (-h.score, h.chunk.id))
         return scored[:k]
 
