@@ -1,7 +1,42 @@
 # terraform test runs these against a mocked AWS provider: no account, no credentials, nothing created.
 #   cd infra/aws && terraform init -backend=false && terraform test
 
-mock_provider "aws" {}
+# The AWS provider still checks that ARNs look like ARNs, so the mock hands out well-formed fake ones.
+mock_provider "aws" {
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::111122223333:role/mock" }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:eu-central-1:111122223333:log-group:mock" }
+  }
+  mock_resource "aws_ecr_repository" {
+    defaults = {
+      arn            = "arn:aws:ecr:eu-central-1:111122223333:repository/finance-agent-rag"
+      repository_url = "111122223333.dkr.ecr.eu-central-1.amazonaws.com/finance-agent-rag"
+    }
+  }
+  mock_resource "aws_lb" {
+    defaults = {
+      arn      = "arn:aws:elasticloadbalancing:eu-central-1:111122223333:loadbalancer/app/finance-agent-rag/0123456789abcdef"
+      dns_name = "finance-agent-rag-123.eu-central-1.elb.amazonaws.com"
+    }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:eu-central-1:111122223333:targetgroup/finance-agent-rag/0123456789abcdef" }
+  }
+  mock_resource "aws_lb_listener" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:eu-central-1:111122223333:listener/app/finance-agent-rag/0123456789abcdef/0123456789abcdef" }
+  }
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      id  = "arn:aws:ecs:eu-central-1:111122223333:cluster/finance-agent-rag"
+      arn = "arn:aws:ecs:eu-central-1:111122223333:cluster/finance-agent-rag"
+    }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = { arn = "arn:aws:ecs:eu-central-1:111122223333:task-definition/finance-agent-rag:1" }
+  }
+}
 
 run "mock_mode_task_role_has_no_permissions" {
   command = apply

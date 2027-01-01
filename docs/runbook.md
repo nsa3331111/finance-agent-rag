@@ -15,7 +15,8 @@ The same steps apply to the Render demo, where the logs and the "Manual deploy >
 
 - App logs: CloudWatch log group `/ecs/finance-agent-rag` (`aws logs tail /ecs/finance-agent-rag --follow`). Each answer
   logs one JSON trace line with its trace ID, duration and span count; question text is not logged. The guard, tool,
-  model and verifier steps of each trace go to an OpenTelemetry collector if `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+  model and verifier steps of each trace go to an OpenTelemetry collector if `OTEL_EXPORTER_OTLP_ENDPOINT` is set and the SDK is installed
+  (`backend/requirements-otel.txt`; the image leaves it out, so add it to the image first).
 - Load balancer: target group health in the EC2 console; `HTTPCode_Target_5XX_Count` and `TargetResponseTime` in CloudWatch.
 - Network: VPC flow logs in `/vpc/finance-agent-rag/flow`.
 - Container Insights on the cluster shows CPU and memory per task.
