@@ -214,6 +214,52 @@ Render's free plan in mock mode (no model, no keys). The same app can also run o
 CI builds the container and smoke-tests it (health, UI, a verified answer with PII removed, the rate limit).
 Steps and costs: [docs/deploy-demo.md](docs/deploy-demo.md).
 
+## Containers, infrastructure as code and CI/CD
+
+**Containers.** One `Dockerfile`, three images, all non-root with health checks:
+
+| Target | What it is | Used by |
+|---|---|---|
+| default | API and built UI in one container (uid 10001) | Render, AWS ECS (`infra/aws`), CI smoke test |
+| `api` | the API only | `docker-compose.yml` |
+| `web` | the UI on nginx (unprivileged, uid 101), proxying `/api` | `docker-compose.yml` |
+
+```bash
+docker compose up --build   # UI on http://127.0.0.1:8080, API on :8000; read-only containers, all capabilities dropped
+```
+
+**Infrastructure as code (AWS, Terraform).** [`infra/aws`](infra/aws) describes a deploy to ECS Fargate behind an
+Application Load Balancer: a VPC with two public subnets and flow logs, an ECR repository with immutable tags and scan on push,
+a CloudWatch log group, and a service that rolls back by itself when a release fails its health checks. IAM is least privilege:
+
+- the ECS execution role can pull from this one repository and write to this one log group (only `ecr:GetAuthorizationToken` uses `*`, because AWS offers nothing narrower);
+- the app's task role has no permissions in mock mode, and in bedrock mode only `bedrock:InvokeModel` on the model ARNs you list (wildcards are refused);
+- the task security group admits only the load balancer, on the app port.
+
+The Lambda template (`template.yaml`) now follows the same rule: no extra permissions in mock mode, `InvokeModel` on listed ARNs in bedrock mode.
+
+None of it needs an AWS account to check:
+
+```bash
+cd infra/aws
+terraform init -backend=false
+terraform validate
+terraform test      # 9 tests against a mocked AWS provider: IAM scope, non-root read-only container, SG rules, HTTPS redirect, refused inputs
+checkov -d . --config-file .checkov.yaml   # security scan; the checks skipped for a demo, and why, are in .checkov.yaml
+```
+
+To deploy (this creates billable resources, roughly $35-45 a month in eu-central-1 at list prices for one task, the load balancer and
+public IPv4 addresses; check the AWS pricing calculator): `terraform apply -target=aws_ecr_repository.app`, push the image to the
+`ecr_repository_url` output with the tag in `image_tag`, then `terraform apply`. `terraform destroy` removes it. It has not been deployed.
+
+**CI/CD.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request with a read-only token and no secrets:
+lint (ruff, TypeScript type check, hadolint), the 126 tests and the gold-set eval, the UI build, the container smoke test (health,
+UI, a verified answer with PII removed, the rate limit, non-root, healthy), the two-container compose setup, Terraform
+fmt/validate/test, the checkov scan, and cfn-lint on the Lambda template. Render redeploys the live demo only after CI passes
+(`autoDeployTrigger: checksPass`). There is no deploy job to AWS, because nothing is deployed there.
+
+What goes wrong in production, and what to do about it: [docs/runbook.md](docs/runbook.md).
+
 ## Deploy to Azure Container Apps
 
 See [docs/deploy-azure.md](docs/deploy-azure.md): Azure OpenAI with a model deployment capped by capacity, the `Dockerfile` built and run in Azure Container Apps, keyless access through a managed identity, scale to zero, and one command to remove it all.
@@ -321,7 +367,8 @@ model is run again with this verifier.
 - The verifier checks figures, citations, the account and period asked about, and that a stated cause has an owner's note. It still does not judge whether the answer is complete or uses the right rule (q03, q04, q16 in the qwen run). In a real close, a person signs off.
 - The audit log shows tampering after the fact; it is not signed or encrypted.
 - The injection guard is pattern rules: 12 of 20 held-out wordings caught. PII detection covers five formats; names and street addresses are not detected.
-- Rate limit, cache and the trace store are in process memory.
+- Rate limit, cache and the trace store are in process memory, so each ECS task has its own; more than one task needs a shared store (for example Redis).
+- The Terraform stack is checked by `terraform validate`, tests on a mocked provider and a static scan, not by a real deploy. Its demo trade-offs (HTTP without a certificate, public task IPs instead of a NAT gateway, no WAF, 30-day logs) are listed in `infra/aws/.checkov.yaml`.
 - Retrieval is over 24 short sections. A real policy library would need chunking by clause, metadata filters and access control.
 
 ## License

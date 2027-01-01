@@ -18,6 +18,7 @@ FROM python:3.12-slim AS deps
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /venv
 ENV PATH=/venv/bin:$PATH
+WORKDIR /build
 COPY backend/requirements.txt backend/requirements-azure.txt ./
 RUN pip install -r requirements-azure.txt
 
