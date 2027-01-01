@@ -135,3 +135,9 @@ variable "deletion_protection" {
   type        = bool
   default     = false
 }
+
+variable "container_insights" {
+  description = "CPU and memory metrics per task in CloudWatch. They are billed as CloudWatch metrics; turn off to save a few dollars a month."
+  type        = bool
+  default     = true
+}

@@ -248,9 +248,10 @@ terraform test      # 9 tests against a mocked AWS provider: IAM scope, non-root
 checkov -d . --config-file .checkov.yaml   # security scan; the checks skipped for a demo, and why, are in .checkov.yaml
 ```
 
-To deploy (this creates billable resources, roughly $35-45 a month in eu-central-1 at list prices for one task, the load balancer and
-public IPv4 addresses; check the AWS pricing calculator): `terraform apply -target=aws_ecr_repository.app`, push the image to the
-`ecr_repository_url` output with the tag in `image_tag`, then `terraform apply`. `terraform destroy` removes it. It has not been deployed.
+To deploy it on your own account, follow [docs/deploy-aws.md](docs/deploy-aws.md): tools, a least-privilege deployer policy
+([`infra/aws/deployer-policy.json`](infra/aws/deployer-policy.json)), pushing the image to ECR, plan and apply, switching to Claude on
+Bedrock, and destroy. It creates billable resources: about $45 a month in eu-central-1 at AWS list prices (Dec 2026), most of it the
+load balancer and public IPv4 addresses. It has not been deployed.
 
 **CI/CD.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request with a read-only token and no secrets:
 lint (ruff, TypeScript type check, hadolint), the 126 tests and the gold-set eval, the UI build, the container smoke test (health,

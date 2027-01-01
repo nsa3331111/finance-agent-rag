@@ -23,6 +23,10 @@ the account owner.
 `autoDeployTrigger: checksPass` redeploys after each push to `main` whose CI passes. Render's docs
 didn't say whether a card is required for a Blueprint that has only free resources; the sign-up page will.
 
+## AWS ECS Fargate (Terraform)
+
+A load-balanced container with least-privilege IAM, about $45 a month: [deploy-aws.md](deploy-aws.md).
+
 ## AWS Lambda
 
 ```bash
