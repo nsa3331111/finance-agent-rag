@@ -1,10 +1,9 @@
 import pytest
-from fastapi.testclient import TestClient
-
 from app import api, tracing
 from app.agent import ask
 from app.api import app
 from app.limits import AnswerCache, RateLimiter
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

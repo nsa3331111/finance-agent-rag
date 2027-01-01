@@ -16,7 +16,7 @@ import hashlib
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import settings
@@ -54,7 +54,7 @@ def append(path: str | os.PathLike, entry: dict) -> dict:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     prev, seq = _last_hash(p)
-    record = {"seq": seq + 1, "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **entry, "prev": prev}
+    record = {"seq": seq + 1, "ts": datetime.now(UTC).isoformat(timespec="seconds"), **entry, "prev": prev}
     record["hash"] = _digest(record)
     with p.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")

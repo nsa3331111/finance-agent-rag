@@ -1,0 +1,35 @@
+# Local run of the two containers, the way a production setup splits them:
+#   docker compose up --build        UI on http://127.0.0.1:8080 (nginx), API on http://127.0.0.1:8000
+# Mock mode: no model, no keys. For Bedrock or Azure set AGENT_MODE and the model settings in a .env file
+# (see README); .env is ignored by git and docker. For the offline Ollama setup use docker-compose.offline.yml.
+
+name: finance-agent-rag
+
+services:
+  api:
+    build: { context: ., target: api }
+    image: finance-agent-rag-api:local
+    environment:
+      AGENT_MODE: ${AGENT_MODE:-mock}
+      RETRIEVER: ${RETRIEVER:-bm25}
+      INPUT_GUARD: ${INPUT_GUARD:-flag}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-10}
+      TRUST_X_FORWARDED_FOR: "1"   # only nginx can reach the API on the compose network
+    ports: ["127.0.0.1:8000:8000"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  web:
+    build: { context: ., target: web }
+    image: finance-agent-rag-web:local
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["127.0.0.1:8080:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

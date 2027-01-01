@@ -1,5 +1,4 @@
 import pytest
-
 from app.ledger import all_variances, variance_for
 
 

@@ -1,12 +1,11 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import guardrails
 from app.agent import BLOCKED_ANSWER, ask
 from app.api import app
 from evals.run_guard_eval import run as run_guard_eval
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

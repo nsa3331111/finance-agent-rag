@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from app.verifier import question_checks
 
 RUN = json.loads((Path(__file__).resolve().parents[1] / "evals" / "results_local_qwen2.5-7b.json").read_text())

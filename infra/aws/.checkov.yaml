@@ -1,0 +1,14 @@
+# Checks this demo stack skips on purpose. Each one is a cost or simplicity trade for a short-lived demo;
+# the README's "Before real data" list says what to turn on for production.
+framework: terraform
+compact: true
+skip-check:
+  - CKV_AWS_2      # HTTP listener: only serves the app when certificate_arn is empty; with a certificate it redirects to 443
+  - CKV_AWS_260    # port 80 open to the internet: same listener, same reason
+  - CKV_AWS_378    # ALB to task over HTTP: TLS ends at the ALB; the hop stays inside the VPC and the task SG admits only the ALB
+  - CKV_AWS_91     # ALB access logs: needs an S3 bucket and delivery policy; VPC flow logs and app logs cover a demo
+  - CKV_AWS_150    # deletion protection: var.deletion_protection, off by default so the demo can be torn down
+  - CKV2_AWS_28    # WAF: about $5+ a month; the app has its own input guard and per-client rate limit
+  - CKV_AWS_333    # public IP on tasks: avoids a NAT gateway; the task SG admits only the ALB (see network.tf)
+  - CKV_AWS_158    # KMS key for log groups: a customer-managed key costs extra; CloudWatch encrypts at rest by default
+  - CKV_AWS_338    # 1-year log retention: var.log_retention_days, 30 by default to keep cost down

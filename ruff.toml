@@ -1,0 +1,12 @@
+# Lint settings for backend/ (run: ruff check backend). CI fails on any finding.
+target-version = "py312"
+line-length = 140
+
+[lint]
+# pyflakes, pycodestyle, import order, bugbear, pyupgrade, and bandit's security checks
+select = ["F", "E", "W", "I", "B", "UP", "S"]
+ignore = ["E501"]   # long lines are mostly prompt text; left to review, not lint
+
+[lint.per-file-ignores]
+"backend/tests/**" = ["S101", "S105", "S106", "S108"]   # asserts and fake test secrets are fine in tests
+"backend/evals/**" = ["S101"]
